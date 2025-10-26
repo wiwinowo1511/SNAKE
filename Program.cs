@@ -11,31 +11,32 @@ How to run: compile with `dotnet run` (console). See README at bottom of file fo
 */
 
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text;
 using System.Threading;
-using System.Collections.Generic;
 
 namespace SnakeConsoleApp
 {
     // Enum for direction (requirement: struct or enum)
     enum Direction { Up, Down, Left, Right }
 
-    // Simple struct to hold coordinates (requirement: struct)
+
     struct Point
     {
-        public int X; // member variable (field)
+        public int X;
         public int Y;
         public Point(int x, int y) { X = x; Y = y; }
         public override string ToString() => $"({X},{Y})";
     }
 
-    // Custom dynamic array with capacity doubling (requirement: dynamic allocation)
+
     class DynamicArray<T>
     {
-        private T[] _items;         // member var
-        private int _count;         // member var
-        public int Count => _count; // property
+        private T[] _items;
+        private int _count;
+        public int Count => _count;
         public int Capacity => _items.Length;
 
         public DynamicArray(int initialCapacity = 4)
@@ -47,7 +48,7 @@ namespace SnakeConsoleApp
 
         public void Add(T item)
         {
-            if (_count == _items.Length) Resize(_items.Length * 2); // capacity doubling
+            if (_count == _items.Length) Resize(_items.Length * 2);
             _items[_count++] = item;
         }
 
@@ -87,48 +88,111 @@ namespace SnakeConsoleApp
             return arr;
         }
     }
-
+    class Player
+    {
+        public string Name { get; set; }
+        public List<int> Scores { get; set; } = new List<int>();
+        public int HighestScore => Scores.Count == 0 ? 0 : Scores.Max();
+    }
     class Program
     {
-        // Constants and readonly
-        private const int BOARD_WIDTH = 30; // const requirement
+        // Kích thước bảng
+        private const int BOARD_WIDTH = 30;
         private const int BOARD_HEIGHT = 20;
-        private readonly double _initialSpeed = 150; // readonly requirement (member)
 
-        // Member variables (field scope requirement)
-        private static bool _gameRunning = true; // bool type
-        private static char[,] _board = new char[BOARD_HEIGHT, BOARD_WIDTH]; // 2D array requirement
+        // Ký tự hiển thị
+        private const char SNAKE_CHAR = 'O';
+        private const char FOOD_CHAR = '*';
+        private const char EMPTY_CHAR = ' ';
 
-        // 1D array for scores (requirement). We'll use resizable via DynamicArray<int> but show fixed array usage too.
-        private static int[] _fixedScores = new int[10]; // demonstrates 1D array
-        private static DynamicArray<int> _scores = new DynamicArray<int>(4); // dynamic
-        private static string _scoreFileName = "scores.txt"; // string type
+        // Tốc độ khởi điểm (ms mỗi tick)
+        private readonly double _initialSpeed = 300;
 
-        // Snake body stored in dynamic array of Points
+        // Trạng thái/biến thành viên
+        private static bool _gameRunning = true;
+        private static char[,] _board = new char[BOARD_HEIGHT, BOARD_WIDTH];
+
+        // 1D array & Dynamic scores
+        private static int[] _fixedScores = new int[10];
+        private static DynamicArray<int> _scores = new DynamicArray<int>(4);
+        private static string _scoreFileName = "scores.txt";
+
+        // Snake state
         private DynamicArray<Point> _snake = new DynamicArray<Point>(8);
         private Direction _dir = Direction.Right;
         private Random _rand = new Random();
         private Point _food;
-        private int _score = 0; // int type
+        private int _score = 0;
 
-        // Main entry
+        static List<Player> _players = new List<Player>();
+        static Player _currentPlayer = null;
+        // Entry
         static void Main(string[] args)
         {
             var program = new Program();
+
+            // --- Tải dữ liệu người chơi nếu có (tuỳ chọn sau này)
+            // program.LoadPlayersFromText();
+
+            // --- Đăng nhập trước khi chơi
+            program.LoginMenu();
+
+            // --- Khởi tạo dữ liệu điểm mặc định
             program.SeedFixedScores();
             program.LoadScoresFromFile(_scoreFileName);
+
+            // --- Vào menu chính
             program.MainMenu();
+
+            // --- (tuỳ chọn) Lưu người chơi khi thoát
+            // program.SavePlayersToText();
         }
 
+        // ----------------------- LOGIN -----------------------
+        void LoginMenu()
+        {
+            Console.OutputEncoding = System.Text.Encoding.UTF8;
+            Console.InputEncoding = System.Text.Encoding.UTF8; 
+
+            Console.Clear();
+            Console.WriteLine("=== ĐĂNG NHẬP NGƯỜI CHƠI ===");
+            Console.Write("Nhập tên người chơi: ");
+            string name = Console.ReadLine()?.Trim();
+
+            if (string.IsNullOrEmpty(name))
+            {
+                Console.WriteLine("Tên không hợp lệ!");
+                Pause();
+                return;
+            }
+
+            _currentPlayer = _players.FirstOrDefault(p => p.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+
+            if (_currentPlayer == null)
+            {
+                _currentPlayer = new Player { Name = name };
+                _players.Add(_currentPlayer);
+                Console.WriteLine($"Tạo người chơi mới: {name}");
+            }
+            else
+            {
+                Console.WriteLine($"Chào mừng trở lại, {name}!");
+            }
+
+            Pause();
+        }
         // ----------------------- MENU & CONTROL -----------------------
         void MainMenu()
         {
+            Console.OutputEncoding = System.Text.Encoding.UTF8;
+            Console.InputEncoding = System.Text.Encoding.UTF8;
+
             while (_gameRunning)
             {
                 Console.Clear();
                 Console.WriteLine("=== Snake Console Game - Menu ===");
-                Console.WriteLine("1. Play Snake");
-                Console.WriteLine("2. Manage Scores (Add/Edit/Delete)");
+                Console.WriteLine("1. Bắt đầu chơi");
+                Console.WriteLine("2. Quản lý người chơi (Add/Edit/Delete)");
                 Console.WriteLine("3. Search & Sort Scores");
                 Console.WriteLine("4. Statistics / Report");
                 Console.WriteLine("5. Save/Load Scores to file");
@@ -139,7 +203,7 @@ namespace SnakeConsoleApp
                     switch (choice)
                     {
                         case 1: PlaySnake(); break;
-                        case 2: ScoresManageMenu(); break;
+                        case 2: PlayersManageMenu(); break;
                         case 3: SearchSortMenu(); break;
                         case 4: ShowReport(); break;
                         case 5: FileMenu(); break;
@@ -157,12 +221,15 @@ namespace SnakeConsoleApp
             InitBoard();
             InitSnake();
             PlaceFood();
-            double speed = _initialSpeed; // local var
+
+            // Tốc độ hiện tại phụ thuộc điểm
+            double speed = ComputeSpeedMs(_score);
             bool playing = true;
             DateTime lastUpdate = DateTime.Now;
 
             while (playing)
             {
+                // Điều khiển
                 if (Console.KeyAvailable)
                 {
                     var key = Console.ReadKey(true).Key;
@@ -179,9 +246,46 @@ namespace SnakeConsoleApp
 
                 if ((DateTime.Now - lastUpdate).TotalMilliseconds >= speed)
                 {
-                    MoveSnake();
-                    if (IsCollision()) { playing = false; }
-                    else if (IsOnFood()) { GrowAtFood(); PlaceFood(); _score += 10; }
+                    // Tính đầu mới (một lần)
+                    Point head = _snake[_snake.Count - 1];
+                    Point newHead = head;
+                    switch (_dir)
+                    {
+                        case Direction.Up: newHead.Y--; break;
+                        case Direction.Down: newHead.Y++; break;
+                        case Direction.Left: newHead.X--; break;
+                        case Direction.Right: newHead.X++; break;
+                    }
+
+                    // ----- CHẾ ĐỘ TƯỜNG: đụng tường là thua -----
+                    if (newHead.X < 0 || newHead.X >= BOARD_WIDTH || newHead.Y < 0 || newHead.Y >= BOARD_HEIGHT)
+                    {
+                        playing = false; // game over
+                    }
+                    else
+                    {
+                        bool grow = (newHead.X == _food.X && newHead.Y == _food.Y);
+
+                        // Kiểm tra va chạm thân: nếu không grow, đuôi sẽ bị cắt -> loại đuôi khỏi kiểm tra
+                        if (WillCollide(newHead, grow))
+                        {
+                            playing = false; // cắn vào thân
+                        }
+                        else
+                        {
+                            // Áp dụng di chuyển
+                            if (!grow) _snake.RemoveAt(0); // không ăn thì cắt đuôi
+                            _snake.Add(newHead);           // thêm đầu
+
+                            if (grow)
+                            {
+                                _score += 10;
+                                PlaceFood();
+                                speed = ComputeSpeedMs(_score); // cập nhật tốc độ khi điểm tăng
+                            }
+                        }
+                    }
+
                     DrawBoard();
                     lastUpdate = DateTime.Now;
                 }
@@ -191,15 +295,46 @@ namespace SnakeConsoleApp
 
             Console.SetCursorPosition(0, BOARD_HEIGHT + 3);
             Console.WriteLine($"Game Over. Score: {_score}");
-            AddScore(_score);
+
+            if (_currentPlayer != null)
+            {
+                _currentPlayer.Scores.Add(_score);
+                Console.WriteLine($"Điểm của {_currentPlayer.Name} đã được lưu!");
+            }
+            else
+            {
+                Console.WriteLine("⚠️ Không có người chơi nào đang đăng nhập!");
+            }
+
             Pause();
+
+        }
+
+        // Tốc độ theo điểm: giảm thời gian/tick khi điểm tăng, nhưng không thấp hơn 40ms
+        private double ComputeSpeedMs(int score)
+        {
+            // Mỗi 10 điểm (mỗi lần ăn) nhanh ~6%: 0.94^(score/10)
+            double factor = Math.Pow(0.94, score / 10.0);
+            return Math.Max(40, _initialSpeed * factor);
+        }
+
+        // Va chạm với thân rắn (xét loại trừ đuôi nếu không grow)
+        private bool WillCollide(Point newHead, bool grow)
+        {
+            int limit = _snake.Count - (grow ? 0 : 1);
+            for (int i = 0; i < limit; i++)
+            {
+                if (_snake[i].X == newHead.X && _snake[i].Y == newHead.Y)
+                    return true;
+            }
+            return false;
         }
 
         void InitBoard()
         {
             for (int r = 0; r < BOARD_HEIGHT; r++)
                 for (int c = 0; c < BOARD_WIDTH; c++)
-                    _board[r, c] = ' ';
+                    _board[r, c] = EMPTY_CHAR;
         }
 
         void InitSnake()
@@ -218,83 +353,30 @@ namespace SnakeConsoleApp
         {
             Console.SetCursorPosition(0, 0);
             var sb = new StringBuilder();
-            // top border
+            // viền trên
             sb.AppendLine(new string('-', BOARD_WIDTH + 2));
             for (int r = 0; r < BOARD_HEIGHT; r++)
             {
                 sb.Append('|');
                 for (int c = 0; c < BOARD_WIDTH; c++)
                 {
-                    char ch = ' ';
-                    // check snake
+                    char ch = EMPTY_CHAR;
                     bool isSnake = false;
                     for (int i = 0; i < _snake.Count; i++)
                     {
                         var p = _snake[i];
                         if (p.X == c && p.Y == r) { isSnake = true; break; }
                     }
-                    if (isSnake) ch = 'O';
-                    else if (_food.X == c && _food.Y == r) ch = '@';
+                    if (isSnake) ch = SNAKE_CHAR;
+                    else if (_food.X == c && _food.Y == r) ch = FOOD_CHAR;
                     sb.Append(ch);
                 }
                 sb.AppendLine("|");
             }
-            // bottom border
+            // viền dưới
             sb.AppendLine(new string('-', BOARD_WIDTH + 2));
-            sb.AppendLine($"Score: {_score}");
+            sb.AppendLine($"Score: {_score}   Speed(ms/tick): {ComputeSpeedMs(_score):F0}");
             Console.Write(sb.ToString());
-        }
-
-        void MoveSnake()
-        {
-            // compute new head
-            Point head = _snake[_snake.Count - 1];
-            Point newHead = head;
-            switch (_dir)
-            {
-                case Direction.Up: newHead.Y--; break;
-                case Direction.Down: newHead.Y++; break;
-                case Direction.Left: newHead.X--; break;
-                case Direction.Right: newHead.X++; break;
-            }
-            // wrap-around
-            newHead.X = (newHead.X + BOARD_WIDTH) % BOARD_WIDTH;
-            newHead.Y = (newHead.Y + BOARD_HEIGHT) % BOARD_HEIGHT;
-
-            // push
-            _snake.Add(newHead);
-            // remove tail
-            _snake.RemoveAt(0);
-        }
-
-        bool IsCollision()
-        {
-            var head = _snake[_snake.Count - 1];
-            for (int i = 0; i < _snake.Count - 1; i++)
-            {
-                if (_snake[i].X == head.X && _snake[i].Y == head.Y) return true;
-            }
-            return false;
-        }
-
-        bool IsOnFood() => _snake[_snake.Count - 1].X == _food.X && _snake[_snake.Count - 1].Y == _food.Y;
-
-        void GrowAtFood()
-        {
-            // Instead of removing tail, we keep it so snake grows by one
-            // We'll replicate MoveSnake but not remove tail
-            Point head = _snake[_snake.Count - 1];
-            Point newHead = head;
-            switch (_dir)
-            {
-                case Direction.Up: newHead.Y--; break;
-                case Direction.Down: newHead.Y++; break;
-                case Direction.Left: newHead.X--; break;
-                case Direction.Right: newHead.X++; break;
-            }
-            newHead.X = (newHead.X + BOARD_WIDTH) % BOARD_WIDTH;
-            newHead.Y = (newHead.Y + BOARD_HEIGHT) % BOARD_HEIGHT;
-            _snake.Add(newHead);
         }
 
         void PlaceFood()
@@ -304,38 +386,153 @@ namespace SnakeConsoleApp
                 int x = _rand.Next(0, BOARD_WIDTH);
                 int y = _rand.Next(0, BOARD_HEIGHT);
                 bool onSnake = false;
-                for (int i = 0; i < _snake.Count; i++) if (_snake[i].X == x && _snake[i].Y == y) { onSnake = true; break; }
+                for (int i = 0; i < _snake.Count; i++)
+                {
+                    if (_snake[i].X == x && _snake[i].Y == y) { onSnake = true; break; }
+                }
                 if (!onSnake) { _food = new Point(x, y); break; }
             }
         }
 
-        // ----------------------- SCORES MANAGEMENT (Menu functionality) -----------------------
-        void ScoresManageMenu()
+        // ----------------------- PLAYERS MANAGEMENT -----------------------
+        void PlayersManageMenu()
         {
-            bool go = true;
-            while (go)
+            Console.OutputEncoding = System.Text.Encoding.UTF8;
+            Console.InputEncoding = System.Text.Encoding.UTF8;
+
+            while (true)
             {
                 Console.Clear();
-                Console.WriteLine("=== Scores Management ===");
-                DisplayScores();
-                Console.WriteLine("1. Add Score");
-                Console.WriteLine("2. Edit Score");
-                Console.WriteLine("3. Delete Score");
-                Console.WriteLine("4. Back");
-                Console.Write("Choice: ");
-                if (TryGetIntInput(out int opt))
+                Console.WriteLine("=== QUẢN LÝ NGƯỜI CHƠI ===");
+                Console.WriteLine("1. Thêm người chơi");
+                Console.WriteLine("2. Sửa tên người chơi");
+                Console.WriteLine("3. Xóa người chơi");
+                Console.WriteLine("4. Xem danh sách người chơi");
+                Console.WriteLine("5. Xem bảng xếp hạng");
+                Console.WriteLine("6. Trở lại menu chính");
+                Console.Write("Chọn: ");
+
+                if (TryGetIntInput(out int choice))
                 {
-                    switch (opt)
+                    switch (choice)
                     {
-                        case 1: Console.Write("Enter score to add: "); if (TryGetIntInput(out int s)) AddScore(s); break;
-                        case 2: Console.Write("Index to edit (0-based): "); if (TryGetIntInput(out int idx) && idx >= 0 && idx < _scores.Count) { Console.Write("New value: "); if (TryGetIntInput(out int nv)) EditScore(idx, nv); } break;
-                        case 3: Console.Write("Index to delete (0-based): "); if (TryGetIntInput(out int di) && di >= 0 && di < _scores.Count) DeleteScore(di); break;
-                        case 4: go = false; break;
+                        case 1: AddPlayer(); break;
+                        case 2: EditPlayer(); break;
+                        case 3: DeletePlayer(); break;
+                        case 4: ViewPlayers(); break;
+                        case 5: ShowLeaderboard(); break;
+                        case 6: return;
+                        default: Console.WriteLine("Lựa chọn không hợp lệ!"); Pause(); break;
                     }
                 }
-                Pause();
+                else
+                {
+                    Console.WriteLine("Nhập sai, vui lòng nhập lại!");
+                    Pause();
+                }
             }
         }
+
+        void AddPlayer()
+        {
+            Console.OutputEncoding = System.Text.Encoding.UTF8;
+            Console.InputEncoding = System.Text.Encoding.UTF8;
+
+            Console.Write("Nhập tên người chơi mới: ");
+            string name = Console.ReadLine();
+            if (_players.Any(p => p.Name.Equals(name, StringComparison.OrdinalIgnoreCase)))
+                Console.WriteLine("Người chơi đã tồn tại!");
+            else
+            {
+                _players.Add(new Player { Name = name });
+                Console.WriteLine("Đã thêm người chơi!");
+            }
+            Pause();
+        }
+
+        void EditPlayer()
+        {
+            Console.OutputEncoding = System.Text.Encoding.UTF8;
+            Console.InputEncoding = System.Text.Encoding.UTF8;
+
+            Console.Write("Nhập tên người chơi cần sửa: ");
+            string oldName = Console.ReadLine();
+            var player = _players.FirstOrDefault(p => p.Name.Equals(oldName, StringComparison.OrdinalIgnoreCase));
+            if (player == null)
+            {
+                Console.WriteLine("Không tìm thấy!");
+            }
+            else
+            {
+                Console.Write("Nhập tên mới: ");
+                string newName = Console.ReadLine();
+                player.Name = newName;
+                Console.WriteLine("Cập nhật thành công!");
+            }
+            Pause();
+        }
+
+        void DeletePlayer()
+        {
+            Console.OutputEncoding = System.Text.Encoding.UTF8;
+            Console.InputEncoding = System.Text.Encoding.UTF8;
+
+            Console.Write("Nhập tên người chơi cần xóa: ");
+            string name = Console.ReadLine();
+            var player = _players.FirstOrDefault(p => p.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+            if (player != null)
+            {
+                _players.Remove(player);
+                Console.WriteLine("Đã xóa!");
+            }
+            else Console.WriteLine("Không tìm thấy!");
+            Pause();
+        }
+
+        void ViewPlayers()
+        {
+            Console.OutputEncoding = System.Text.Encoding.UTF8;
+            Console.InputEncoding = System.Text.Encoding.UTF8;
+
+            Console.WriteLine("=== DANH SÁCH NGƯỜI CHƠI ===");
+            if (_players.Count == 0)
+                Console.WriteLine("Chưa có người chơi nào!");
+            else
+            {
+                foreach (var p in _players)
+                {
+                    Console.WriteLine($"- {p.Name,-15} | Số ván: {p.Scores.Count,2} | Cao nhất: {p.HighestScore,4}");
+                }
+            }
+            Pause();
+        }
+
+        void ShowLeaderboard()
+        {
+            Console.OutputEncoding = System.Text.Encoding.UTF8;
+            Console.InputEncoding = System.Text.Encoding.UTF8;
+
+            Console.WriteLine("=== BẢNG XẾP HẠNG TOP 10 ===");
+            var top = _players
+                .SelectMany(p => p.Scores.Select(s => new { Player = p.Name, Score = s }))
+                .OrderByDescending(x => x.Score)
+                .Take(10)
+                .ToList();
+
+            if (top.Count == 0)
+                Console.WriteLine("Chưa có dữ liệu điểm!");
+            else
+            {
+                int rank = 1;
+                foreach (var entry in top)
+                {
+                    Console.WriteLine($"{rank,2}. {entry.Player,-15} - {entry.Score}");
+                    rank++;
+                }
+            }
+            Pause();
+        }
+
 
         void DisplayScores()
         {
@@ -362,7 +559,7 @@ namespace SnakeConsoleApp
             Console.WriteLine($"Deleted index {index}");
         }
 
-        // ----------------------- SEARCH & SORT (requirement) -----------------------
+        // ----------------------- SEARCH & SORT -----------------------
         void SearchSortMenu()
         {
             bool loop = true;
@@ -383,14 +580,14 @@ namespace SnakeConsoleApp
                             Console.Write("Value to search: ");
                             if (TryGetIntInput(out int v))
                             {
-                                int idx = LinearSearch(_scores.ToArray(), v); // search algorithm
+                                int idx = LinearSearch(_scores.ToArray(), v);
                                 if (idx >= 0) Console.WriteLine($"Found at index {idx}"); else Console.WriteLine("Not found");
                             }
                             break;
                         case 2:
                             int[] arr = _scores.ToArray();
-                            BubbleSortDescending(arr); // sort algorithm
-                            // overwrite
+                            BubbleSortDescending(arr);
+                            // ghi đè lại vào _scores
                             for (int i = 0; i < arr.Length; i++) _scores[i] = arr[i];
                             Console.WriteLine("Sorted (descending) via Bubble Sort");
                             break;
@@ -401,14 +598,12 @@ namespace SnakeConsoleApp
             }
         }
 
-        // Linear Search implementation (requirement)
         int LinearSearch(int[] arr, int value)
         {
             for (int i = 0; i < arr.Length; i++) if (arr[i] == value) return i;
             return -1;
         }
 
-        // Bubble Sort (descending) (requirement)
         void BubbleSortDescending(int[] arr)
         {
             int n = arr.Length;
@@ -443,7 +638,7 @@ namespace SnakeConsoleApp
             Pause();
         }
 
-        // ----------------------- FILE I/O (requirement) -----------------------
+        // ----------------------- FILE I/O -----------------------
         void FileMenu()
         {
             bool m = true;
@@ -460,8 +655,8 @@ namespace SnakeConsoleApp
                 {
                     switch (c)
                     {
-                        case 1: SaveScoresToFile(); break; // overload/default param used
-                        case 2: SaveScoresToFile(true); break; // overload
+                        case 1: SaveScoresToFile(); break;
+                        case 2: SaveScoresToFile(true); break;
                         case 3: LoadScoresFromFile(_scoreFileName); break;
                         case 4: m = false; break;
                     }
@@ -470,17 +665,16 @@ namespace SnakeConsoleApp
             }
         }
 
-        // Save with default parameter (requirement: default param, overload)
+        // Save mặc định
         void SaveScoresToFile(string filename = null)
         {
             if (filename == null) filename = _scoreFileName;
             SaveScoresToFile(filename, createBackup: false);
         }
 
-        // Overloaded method (requirement: overload) with out/ref optionally shown
+        // Overload có backup
         void SaveScoresToFile(string filename, bool createBackup)
         {
-            // create backup option
             try
             {
                 if (File.Exists(filename) && createBackup)
@@ -502,12 +696,13 @@ namespace SnakeConsoleApp
             }
         }
 
-        // A variant that returns bool and uses out param to return a message (requirement: out)
+        // Biến thể load có out message
         bool TryLoadScoresFromFile(string filename, out string message)
         {
             message = string.Empty;
             try
-            {              if (!File.Exists(filename)) { message = "File not found"; return false; }
+            {
+                if (!File.Exists(filename)) { message = "File not found"; return false; }
                 var lines = File.ReadAllLines(filename);
                 _scores = new DynamicArray<int>(Math.Max(4, lines.Length));
                 foreach (var ln in lines)
@@ -524,11 +719,12 @@ namespace SnakeConsoleApp
             }
         }
 
-        // Separate read method required
+        // Load tiêu chuẩn
         void LoadScoresFromFile(string filename)
         {
             try
-            {              if (!File.Exists(filename))
+            {
+                if (!File.Exists(filename))
                 {
                     Console.WriteLine("Score file doesn't exist; will create on save.");
                     return;
@@ -548,7 +744,6 @@ namespace SnakeConsoleApp
         }
 
         // ----------------------- UTILITIES -----------------------
-        // Try-get int with out param (demonstrates out)
         bool TryGetIntInput(out int value)
         {
             value = 0;
@@ -556,10 +751,8 @@ namespace SnakeConsoleApp
             return int.TryParse(s, out value);
         }
 
-        // Pause helper
         void Pause() { Console.WriteLine("(press Enter)"); Console.ReadLine(); }
 
-        // Safe exit with confirmation
         void SafeExit()
         {
             Console.Write("Save scores before exit? (y/n): ");
@@ -569,28 +762,27 @@ namespace SnakeConsoleApp
             Console.WriteLine("Exiting...");
         }
 
-        // Seed some fixed scores into fixed array to demonstrate 1D array usage
         void SeedFixedScores()
         {
             for (int i = 0; i < _fixedScores.Length; i++) _fixedScores[i] = i * 10;
         }
 
-        // Example method that uses ref parameter (requirement)
         void IncrementScoreRef(ref int score, int amount)
         {
             score += amount;
         }
 
-        // Overloaded method example (different signature) (requirement)
+        // Overload khác
         void SaveScoresToFile(bool createBackup)
         {
             SaveScoresToFile(_scoreFileName, createBackup);
         }
-
-        // Example method with default parameter used elsewhere (requirement previously implemented)
-
-        // ----------------------- END -----------------------
     }
+
+    // Example method with default parameter used elsewhere (requirement previously implemented)
+
+    // ----------------------- END -----------------------
+
 }
 
 /* README and Test Cases
